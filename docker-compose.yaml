@@ -71,7 +71,7 @@ x-airflow-common:
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: 'true'
     # WARNING: Use _PIP_ADDITIONAL_REQUIREMENTS option ONLY for a quick checks
     # for other purpose (development, test and especially production usage) build/extend Airflow image.
-    _PIP_ADDITIONAL_REQUIREMENTS: ${_PIP_ADDITIONAL_REQUIREMENTS:-} pandas faker sqlalchemy 
+    _PIP_ADDITIONAL_REQUIREMENTS: ${_PIP_ADDITIONAL_REQUIREMENTS:-} pandas faker sqlalchemy kafka-python
     # The following line can be used to set a custom config file, stored in the local config folder
     AIRFLOW_CONFIG: '/opt/airflow/config/airflow.cfg'
   volumes:
@@ -367,7 +367,7 @@ services:
       ZOO_SERVERS: server.1=zoo1:2888:3888;2181 server.2=zoo2:2888:3888;2181 server.3=zoo3:2888:3888;2181
 #kafka
   kafka:
-      image: confluentinc/cp-kafka:latest
+      image: confluentinc/cp-kafka:7.3.0
       container_name: kafka
       depends_on:
         - zoo1
@@ -377,8 +377,9 @@ services:
         - "9092:9092"
       environment:
         KAFKA_BROKER_ID: 1
-        # all zoo address
+        # all zo address
         KAFKA_ZOOKEEPER_CONNECT: 'zoo1:2181,zoo2:2181,zoo3:2181'
+        KAFKA_LISTENERS: PLAINTEXT://kafka:9092
         KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
         KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
         KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
@@ -407,6 +408,15 @@ services:
     depends_on:
       - airflow-apiserver
       - kafka-rest-proxy
+
+  data-generator:
+    container_name: data-generator
+    build:
+      context: .
+      dockerfile: generator.Dockerfile
+    depends_on:
+      - nginx
+
 
 volumes:
   postgres-db-volume:

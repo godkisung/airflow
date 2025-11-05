@@ -2,9 +2,10 @@ FROM python:3.12.12
 
 WORKDIR /app
 
-RUN pip install kafka faker pandas
+RUN pip install faker requests pandas
 
-COPY scripts/generater.py .
+COPY scripts/web_log_generater.py .
 
-CMD ["python", "generater.py"]
+CMD ["python", "web_log_generater.py"]
+
 

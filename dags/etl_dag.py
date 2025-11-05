@@ -6,36 +6,49 @@ from faker import Faker
 import pandas as pd
 import random
 from kafka import KafkaConsumer
+import json
 
-def Consume_from_Kafka():
-    consumer = KafkaConsumer(
-        bootst
-    )
-
-
-
+MAX_MESSAGES_PER_RUN = 500
 
 @task
 def run_etl_process():
-    # E
-    df = pd.read_json('/opt/airflow/data/source_logs.json')
-    print({len(df)})
+    consumer = KafkaConsumer(
+        'my_log_topic',
+        bootstrap_servers = 'kafka:9092',
+        auto_offset_reset = 'earliest',
+        group_id = 'my_air_flow_consumer_group_v2',
+        consumer_timeout_ms=10000
+    )
 
-    # T 스키마에 맞게 trance
+    messages = []
+    for message in consumer:
+        messages.append(message.value.decode('utf-8'))
+    
+        if len(messages) >= MAX_MESSAGES_PER_RUN:
+            print('max messages compilet')
+            break
+    
+    consumer.close()
+
+    if not messages:
+        print('not load message')
+        return
+    
+    log_data = [json.loads(m) for m in messages]
+    df = pd.DataFrame(log_data)
+
     df_transform = pd.DataFrame()
     df_transform['client_id'] = df['ip_address']
     df_transform['endpoint'] = df['request_path']
     df_transform['respones_code'] = df['status_code']
     df_transform['is_error'] = df['status_code'].apply(lambda x:x >= 400)
     df_transform['log_time'] = pd.to_datetime(df['timestamp'])
-    
-    # L
+
     engine = create_engine('postgresql://airflow:airflow@postgres:5432/airflow')
     with engine.begin() as conn:
          df_transform.to_sql('web_logs', conn, if_exists='append', index=False, method='multi')
     print(f"{len(df_transform)} add complete")
     print('ETL complete')
-
 
 
 @dag(dag_id = 'web_log_pipeline', start_date=datetime(2025, 1, 1), schedule='@daily', catchup=False)
