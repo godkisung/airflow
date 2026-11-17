@@ -21,4 +21,4 @@ ks_sheet:
   watch_tickers_refresh: {period: 7d, timeout: 1h, allow_zero: true}
   etf_analysis: {period: 7d, timeout: 1h, allow_zero: true}
 job_matcher:
-  jobmatcher: {period: 12h, timeout: 1h, allow_zero: false}
+  jobmatcher: {period: 12h, timeout: 1h, allow_zero: false, max_zero_runs: 6}   # 새 공고가 없는 주말(최대 3일)을 허용

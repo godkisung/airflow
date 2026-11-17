@@ -52,3 +52,14 @@ def test_rule6_collapses_per_source():
     sent = []
     run_check(slas=slas, engines={"src": src}, alert_engine=alert, send=sent.append, now=NOW)
     assert len(sent) == 1 and "규칙6" in sent[0]
+
+
+def test_unreadable_db_keeps_existing_alert_state_and_sends_no_false_recover():
+    from monitoring.alerts import AlertState, Message
+    from monitoring.readers import save_alert_state
+    src, alert = engines(with_runs=False)
+    save_alert_state(alert, {("a", 1): AlertState(NOW, NOW)})
+    sent = []
+    run_check(slas=SLAS, engines={"src": src}, alert_engine=alert, send=sent.append, now=NOW)
+    assert not any("복구" in s for s in sent)
+    assert ("a", 1) in load_alert_state(alert)

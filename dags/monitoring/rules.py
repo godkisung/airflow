@@ -1,11 +1,23 @@
 """파이프라인 헬스 규칙 엔진 — DB/네트워크 없이 동작하는 순수 함수."""
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 _FINISHED = ("ok", "failed")
+
+_KV = re.compile(r"(?i)\b(api[_-]?key|crtfc_key|token|secret|password|auth)=[^\s&\"')]+")
+_BOT = re.compile(r"bot\d+:[\w-]+")
+_QUERY = re.compile(r"\?[^\s\"')>\]]+")
+
+
+def redact(text: str) -> str:
+    """에러 문자열에서 API 키/봇 토큰/쿼리스트링을 지운다 (job_runs.error 에 URL 이 섞여 들어올 수 있다)."""
+    text = _KV.sub(lambda m: f"{m.group(1)}=<redacted>", text)
+    text = _BOT.sub("bot<redacted>", text)
+    return _QUERY.sub("?<redacted>", text)
 
 
 @dataclass(frozen=True)
@@ -29,6 +41,7 @@ class JobSla:
     partial_failure_ratio: float = 0.3
     max_consecutive_failures: int = 2
     max_zero_runs: int = 3
+    partial_failure_min_total: int = 5   # 이보다 적은 건수에서는 비율로 규칙4 를 판정하지 않는다
 
 
 @dataclass(frozen=True)
@@ -41,7 +54,7 @@ class Finding:
 def _last_error(runs: Sequence[Run]) -> str:
     for r in runs:
         if r.error:
-            return r.error[:200]
+            return redact(r.error)[:200]
     return "-"
 
 
@@ -78,13 +91,15 @@ def evaluate_job(sla: JobSla, runs: Sequence[Run], now: datetime) -> list[Findin
     if finished:
         latest = finished[0]
         total = latest.items_ok + latest.items_failed
-        if total > 0 and latest.items_failed / total > sla.partial_failure_ratio:
+        if total >= sla.partial_failure_min_total and latest.items_failed / total > sla.partial_failure_ratio:
             out.append(Finding(name, 4, f"[{name}] 규칙4 부분 실패: {latest.items_failed}/{total}건 "
                                         f"마지막 에러: {_last_error(finished)}"))
 
-    # 5. 멈춤/크래시 — 최신 실행이 아니어도 오래된 running 이면 잡는다
+    # 5. 멈춤/크래시 — 최신 실행이 아니어도 오래된 running 이면 잡는다.
+    #    단 고아 행이 영원히 재알림하지 않도록 max(period, timeout)*2 를 넘으면 더는 보지 않는다.
+    horizon = max(sla.period, sla.timeout) * 2
     for r in runs:
-        if r.status == "running" and now - r.started_at > sla.timeout:
+        if r.status == "running" and sla.timeout < now - r.started_at <= horizon:
             out.append(Finding(name, 5, f"[{name}] 규칙5 멈춤: {r.started_at.isoformat()} 시작 후 "
                                         f"{sla.timeout} 초과 running"))
             break

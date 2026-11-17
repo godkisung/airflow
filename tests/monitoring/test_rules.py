@@ -81,3 +81,25 @@ def test_two_jobs_stale_does_not_collapse():
     by = {"j0": [], "j1": [], "j2": [run(5, job="j2")], "j3": [run(5, job="j3")]}
     out = evaluate_all(slas, by, NOW)
     assert {(f.job_name, f.rule) for f in out} == {("j0", 1), ("j1", 1)}
+
+
+def test_orphan_running_row_ages_out():
+    # 리뷰 #3: 고아 running 행이 영원히 재알림하지 않도록 period*2 를 넘으면 무시한다
+    runs = [run(5, "ok"), run(60 * 24 * 10, "running")]
+    assert 5 not in rules(evaluate_job(SLA, runs, NOW))
+
+
+def test_blocked_only_run_does_not_trigger_rule_4():
+    # 리뷰 #4: 처리 0건 + 사이트 1곳 실패(총 1건)는 비율 100%여도 규칙4 가 아니다
+    assert 4 not in rules(evaluate_job(SLA, [run(5, ok=0, failed=1)], NOW))
+
+
+def test_secrets_are_redacted_from_alert_text():
+    from monitoring.rules import redact
+    raw = ("error sending request for url (https://opendart.fss.or.kr/api/x.json?crtfc_key=SECRET123&a=1) "
+           "and https://api.telegram.org/bot123456:ABC-def_GH/sendMessage token=XYZ")
+    out = redact(raw)
+    for secret in ("SECRET123", "123456:ABC-def_GH", "XYZ"):
+        assert secret not in out
+    f = evaluate_job(SLA, [run(200, "failed", 0, 0, raw), run(300, "failed", 0, 0, raw)], NOW)
+    assert all("SECRET123" not in x.message and "ABC-def_GH" not in x.message for x in f)
