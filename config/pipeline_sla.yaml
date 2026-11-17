@@ -1,0 +1,24 @@
+# 잡별 기대 주기(SLA). 잡 이름은 ks-sheet run_tracked 첫 인자와 정확히 같아야 한다.
+# allow_zero: 주말/휴장일에 0건이어도 규칙3 오탐을 내지 않는다.
+ks_sheet:
+  rag_ingestion: {period: 30m, timeout: 20m, allow_zero: true}
+  news_crawl: {period: 2h, timeout: 1h, allow_zero: true}
+  telegram_pdf_crawl: {period: 2h, timeout: 1h, allow_zero: true}
+  kiwoom_sync: {period: 1d, timeout: 1h, allow_zero: true}
+  dart_financials: {period: 1d, timeout: 1h, allow_zero: true}
+  macro_fetch: {period: 1d, timeout: 1h, allow_zero: true}
+  technical_indicators: {period: 1d, timeout: 1h, allow_zero: true}
+  market_activity: {period: 1d, timeout: 1h, allow_zero: true}
+  risk_metrics: {period: 1d, timeout: 1h, allow_zero: true}
+  research_crawl: {period: 1d, timeout: 1h, allow_zero: true}
+  dart_disclosures: {period: 1d, timeout: 1h, allow_zero: true}
+  layer1_summary: {period: 1d, timeout: 1h, allow_zero: true}
+  layer2_report: {period: 1d, timeout: 1h, allow_zero: true}
+  telegram_digest: {period: 1d, timeout: 1h, allow_zero: true}
+  rag_cleanup: {period: 1d, timeout: 1h, allow_zero: true}
+  dart_corp_code: {period: 7d, timeout: 1h, allow_zero: true}
+  sector_refresh: {period: 7d, timeout: 1h, allow_zero: true}
+  watch_tickers_refresh: {period: 7d, timeout: 1h, allow_zero: true}
+  etf_analysis: {period: 7d, timeout: 1h, allow_zero: true}
+job_matcher:
+  jobmatcher: {period: 12h, timeout: 1h, allow_zero: false}
