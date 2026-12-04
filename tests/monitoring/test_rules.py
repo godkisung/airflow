@@ -78,9 +78,47 @@ def test_all_stale_collapses_to_single_rule_6():
 
 def test_two_jobs_stale_does_not_collapse():
     slas = _slas(4)
-    by = {"j0": [], "j1": [], "j2": [run(5, job="j2")], "j3": [run(5, job="j3")]}
+    by = {"j0": [], "j1": [], "j2": [run(5, job="j2"), run(200, job="j2")], "j3": [run(5, job="j3")]}
     out = evaluate_all(slas, by, NOW)
     assert {(f.job_name, f.rule) for f in out} == {("j0", 1), ("j1", 1)}
+
+
+def test_never_ran_job_is_silent_within_grace_after_source_starts_recording():
+    # 실환경 검증(2026-12-04): 첫 배포 직후 한 잡만 돌면, 아직 안 돈 잡이 전부 "성공 기록 없음"으로 알려졌다
+    slas = _slas(4)
+    by = {"j0": [run(5, job="j0")], "j1": [], "j2": [], "j3": []}
+    assert evaluate_all(slas, by, NOW) == []
+
+
+def test_never_ran_job_is_stale_after_grace():
+    slas = _slas(4)
+    by = {"j0": [run(5, job="j0"), run(91, job="j0")], "j1": [], "j2": [], "j3": []}
+    out = evaluate_all(slas, by, NOW)
+    assert {(f.job_name, f.rule) for f in out} == {("j1", 1), ("j2", 1), ("j3", 1)}
+    assert all("기록 없음" in f.message for f in out)
+
+
+def test_grace_uses_each_jobs_own_period():
+    weekly = JobSla(name="w", period=timedelta(days=7), timeout=timedelta(hours=1))
+    slas = _slas(3) + [weekly]
+    by = {s.name: [run(5, job=s.name), run(60 * 24 * 2, job=s.name)] for s in slas[:3]}
+    by["w"] = []
+    assert evaluate_all(slas, by, NOW) == []   # 2일 경과: 주 1회 잡의 유예(10.5일) 안
+
+
+def test_first_run_still_running_is_within_grace():
+    # 첫 실행이 아직 진행 중(running/skipped)이면 실패 기록이 없으므로 유예한다. 멈춤은 규칙5 가 본다
+    slas = _slas(4)
+    by = {"j0": [run(5, job="j0")], "j1": [run(2, "running", job="j1")], "j2": [], "j3": []}
+    assert evaluate_all(slas, by, NOW) == []
+
+
+def test_never_ran_job_with_failed_runs_is_still_stale():
+    # 기록이 있는데 성공이 없는 것은 유예 대상이 아니다
+    slas = _slas(4)
+    by = {"j0": [run(5, job="j0")], "j1": [run(3, "failed", 0, 0, "boom", job="j1")], "j2": [], "j3": []}
+    out = evaluate_all(slas, by, NOW)
+    assert ("j1", 1) in {(f.job_name, f.rule) for f in out}
 
 
 def test_orphan_running_row_ages_out():

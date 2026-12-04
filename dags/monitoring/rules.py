@@ -58,8 +58,14 @@ def _last_error(runs: Sequence[Run]) -> str:
     return "-"
 
 
-def evaluate_job(sla: JobSla, runs: Sequence[Run], now: datetime) -> list[Finding]:
-    """runs 는 최신순. 규칙 1~5 를 판정한다."""
+def evaluate_job(sla: JobSla, runs: Sequence[Run], now: datetime,
+                 watch_since: datetime | None = None) -> list[Finding]:
+    """runs 는 최신순. 규칙 1~5 를 판정한다.
+
+    watch_since: 같은 소스에서 가장 오래된 실행 기록 시각(계측 시작 추정). 성공도 실패도 없는 잡
+    (기록 없음, 또는 첫 실행이 진행 중)은 이 시각부터 period*stale_factor 가 지나기 전까지
+    stale 로 보지 않는다(첫 배포 유예). 실패 기록이 있으면 유예하지 않는다.
+    """
     out: list[Finding] = []
     name = sla.name
     last_ok = next((r for r in runs if r.status == "ok"), None)
@@ -67,7 +73,12 @@ def evaluate_job(sla: JobSla, runs: Sequence[Run], now: datetime) -> list[Findin
     # 1. stale
     limit = sla.period * sla.stale_factor
     if last_ok is None:
-        out.append(Finding(name, 1, f"[{name}] 규칙1 stale: 성공 기록 없음"))
+        if watch_since is not None and not any(r.status == "failed" for r in runs):
+            if now - watch_since > limit:
+                out.append(Finding(name, 1, f"[{name}] 규칙1 stale: 성공 기록 없음 "
+                                            f"(계측 시작 {watch_since.isoformat()} 이후 실행 기록 없음, 기준 {limit})"))
+        else:
+            out.append(Finding(name, 1, f"[{name}] 규칙1 stale: 성공 기록 없음"))
     else:
         ref = last_ok.finished_at or last_ok.started_at
         if now - ref > limit:
@@ -109,8 +120,11 @@ def evaluate_job(sla: JobSla, runs: Sequence[Run], now: datetime) -> list[Findin
 def evaluate_all(slas: Sequence[JobSla], runs_by_job: Mapping[str, Sequence[Run]],
                  now: datetime) -> list[Finding]:
     findings: list[Finding] = []
+    # 소스 전체에 기록이 하나도 없으면 watch_since=None → 모든 잡이 stale → 규칙6 (백엔드 다운/미배포)
+    starts = [r.started_at for s in slas for r in runs_by_job.get(s.name, [])]
+    watch_since = min(starts) if starts else None
     for sla in slas:
-        findings.extend(evaluate_job(sla, runs_by_job.get(sla.name, []), now))
+        findings.extend(evaluate_job(sla, runs_by_job.get(sla.name, []), now, watch_since))
     stale = {f.job_name for f in findings if f.rule == 1}
     if len(slas) >= 3 and stale == {s.name for s in slas}:
         rest = [f for f in findings if f.rule != 1]
