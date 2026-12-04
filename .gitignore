@@ -16,3 +16,6 @@ data/
 # Environment and config files
 .env
 config/airflow.cfg
+
+# 로컬 환경 변수 (비밀값 포함 가능, 커밋하지 않음)
+.env
